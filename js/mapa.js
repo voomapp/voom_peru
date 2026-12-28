@@ -10,8 +10,8 @@ const DISTANCIA_MAXIMA_KM = 50;
 let latOrigenGlobal = null;
 let lngOrigenGlobal = null;
 
-// Inicializar el mapa centrado en Lima, Perú por defecto (Sin API Key, 100% libre)
-function inicializarMapaPeru(latCentro = -12.0464, lngCentro = -77.0428) {
+// Inicializar el mapa centrado en Trujillo por defecto y luego intentar GPS real
+function inicializarMapaPeru(latCentro = -8.1116, lngCentro = -79.0288) {
   latOrigenGlobal = latCentro;
   lngOrigenGlobal = lngCentro;
 
@@ -24,6 +24,9 @@ function inicializarMapaPeru(latCentro = -12.0464, lngCentro = -77.0428) {
   }).addTo(map);
 
   L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+  // Intentar centrar automáticamente en la ubicación actual del dispositivo
+  ubicarEnPosicionActual();
 
   // Escuchar clics en el mapa para el Destino (Punto B)
   map.on('click', (e) => {
@@ -42,6 +45,39 @@ function inicializarMapaPeru(latCentro = -12.0464, lngCentro = -77.0428) {
       window.onMapaClickCallback(latDest, lngDest);
     }
   });
+}
+
+// Obtener ubicación actual por GPS y centrar el mapa + marcador de origen
+function ubicarEnPosicionActual() {
+  if (!navigator.geolocation) {
+    console.warn("Tu navegador no soporta geolocalización.");
+    return;
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    (posicion) => {
+      const lat = posicion.coords.latitude;
+      const lng = posicion.coords.longitude;
+
+      centrarMapa(lat, lng, 16);
+      actualizarMarcadorOrigen(lat, lng);
+
+      // Si necesitas disparar algún callback en tu app al obtener el GPS
+      if (typeof window.onUbicacionObtenidaCallback === 'function') {
+        window.onUbicacionObtenidaCallback(lat, lng);
+      }
+    },
+    (error) => {
+      console.warn("No se pudo obtener la ubicación actual:", error.message);
+      // Si el usuario deniega el permiso, mantiene las coordenadas por defecto
+      actualizarMarcadorOrigen(latOrigenGlobal, lngOrigenGlobal);
+    },
+    {
+      enableHighAccuracy: true, // Mayor precisión usando GPS
+      timeout: 10000,
+      maximumAge: 0
+    }
+  );
 }
 
 // Centrar y mover mapa
