@@ -15,7 +15,7 @@ let cuponesDisponibles = 0;
 const CONFIG_DEFECTO = {
   SUPABASE_URL: "https://gklquvthucityzgcamao.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_-p-YL6bWXAQGTddkmm9_mA_HgKlR_eM",
-  UBICACION_DEFECTO: { lat: -11.9961, lng: -77.0583, nombre: "Centro Comercial Plaza Norte, Lima" },
+  UBICACION_DEFECTO: { lat: -8.1116, lng: -79.0288, nombre: "Plaza de Armas de Trujillo, La Libertad" },
   TARIFA: { precioBase: 6.00, precioPorKm: 3.00, tarifaMinima: 10.00 },
   MULTIPLICADORES: { moto: 0.85, economico: 1.0, confort: 1.40, flete: 2.60, grua: 5.00 }
 };
@@ -106,6 +106,7 @@ function inicializarMapa() {
     .openPopup();
 
   obtenerDireccionPorCoords(origenCoords.lat, origenCoords.lng, 'origen');
+  obtenerUbicacionActualPasajero();
 
   map.on('click', (e) => {
     const { lat, lng } = e.latlng;
@@ -120,6 +121,38 @@ function inicializarMapa() {
     const pos = e.target.getLatLng();
     actualizarPosicionOrigen(pos.lat, pos.lng);
   });
+}
+
+function obtenerUbicacionActualPasajero(centrar = true) {
+  if (!navigator.geolocation) {
+    console.warn("Geolocalización no soportada; se mantiene Trujillo por defecto.");
+    return;
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+      origenCoords = { lat, lng };
+
+      if (origenMarker) {
+        origenMarker.setLatLng([lat, lng]);
+      }
+      if (map && centrar) {
+        map.setView([lat, lng], 16);
+      }
+      obtenerDireccionPorCoords(lat, lng, 'origen');
+      recalcularTarifasViaje();
+    },
+    (err) => {
+      console.warn("No se pudo obtener GPS (se mantiene Trujillo):", err.message);
+    },
+    {
+      enableHighAccuracy: true,
+      timeout: 12000,
+      maximumAge: 0
+    }
+  );
 }
 
 function actualizarPosicionOrigen(lat, lng) {
@@ -215,7 +248,6 @@ function recalcularTarifasViaje() {
       precioCalculado = tarifaMinima * mult;
     }
 
-    // Aplicar 10% de descuento si el pasajero tiene cupones disponibles
     let precioFinal = precioCalculado;
     if (cuponesDisponibles > 0) {
       precioFinal = precioCalculado * 0.90;
@@ -250,7 +282,9 @@ function configurarBuscadorDestino() {
 
     debounceTimer = setTimeout(async () => {
       try {
-        const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&countrycodes=pe&limit=5`;
+        const delta = 0.35;
+        const viewbox = `${origenCoords.lng - delta},${origenCoords.lat + delta},${origenCoords.lng + delta},${origenCoords.lat - delta}`;
+        const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&countrycodes=pe&viewbox=${viewbox}&bounded=0&limit=5`;
         const res = await fetch(url);
         const resultados = await res.json();
 
